@@ -1,248 +1,154 @@
 <?php
-if (!defined('ABSPATH')) exit;
+/**
+ * Front-end calendar and today's sessions.
+ *
+ * @package Training_Calendar
+ */
 
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Shortcodes and the event feed.
+ */
 class TC_Calendar {
 
-    public function __construct(){
-
-        add_shortcode('training_calendar',[$this,'calendar_shortcode']);
-        add_shortcode('todays_training_events', [$this, 'todays_events_shortcode']);
-
-        add_action('wp_enqueue_scripts',[$this,'scripts']);
-        add_action('wp_ajax_get_training_sessions',[$this,'get_sessions']);
-        add_action('wp_ajax_nopriv_get_training_sessions',[$this,'get_sessions']);
-    }
-
-    public function scripts(){
-
-        wp_enqueue_script(
-            'fullcalendar',
-            'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js',
-            [],
-            null,
-            true
-        );
-
-        wp_enqueue_script(
-            'training-calendar-js',
-            TC_PLUGIN_URL.'assets/js/calendar.js',
-            ['jquery','fullcalendar'],
-            time(), // force refresh
-            true
-        );
-
-        wp_localize_script(
-            'training-calendar-js',
-            'training_ajax',
-            ['ajaxurl'=>admin_url('admin-ajax.php')]
-        );
-
-        wp_enqueue_style(
-            'training-calendar-css',
-            TC_PLUGIN_URL.'assets/css/calendar.css'
-        );
-    }
-
-    public function calendar_shortcode(){
-
-        ob_start();
-        ?>
-
-        <div id="training-calendar"></div>
-        <div id="training-events"></div>
-
-        <?php
-        return ob_get_clean();
-    }
-
-    // =========================
-    // CALENDAR EVENTS (AJAX)
-    // =========================
-    public function get_sessions(){
-
-        $sessions = get_posts([
-            'post_type' => 'training_session',
-            'posts_per_page' => -1
-        ]);
-
-        $events = [];
-
-        foreach($sessions as $session){
-
-            $product  = get_post_meta($session->ID, '_training_product', true);
-            $location = get_post_meta($session->ID, '_training_location', true);
-
-            if(!$product) continue;
-
-            $product_title = get_the_title($product);
-            $product_link  = get_permalink($product);
-
-            // ===== MANUAL =====
-            $schedule = get_post_meta($session->ID, '_training_schedule', true);
-
-            if(!empty($schedule)){
-                foreach($schedule as $item){
-
-                    if(empty($item['date']) || empty($item['time'])) continue;
-
-                    $start_time = $item['time'];
-                    $end_time   = !empty($item['end_time']) ? $item['end_time'] : '';
-
-                    $start_display = date("g:i A", strtotime($start_time));
-                    $end_display   = $end_time ? date("g:i A", strtotime($end_time)) : '';
-
-                    $events[] = [
-                        'title' => $product_title,
-                        'start' => $item['date'] . 'T' . $start_time,
-                        'end'   => $end_time ? $item['date'] . 'T' . $end_time : '',
-                        'url'   => $product_link,
-                        'extendedProps' => [
-                            'time' => $end_display ? "$start_display - $end_display" : $start_display,
-                            'location' => $location ? $location : ''
-                        ]
-                    ];
-                }
-            }
-
-            // ===== RECURRING =====
-            $recurring = get_post_meta($session->ID,'_training_recurring',true);
-
-            if(!empty($recurring) && !empty($recurring['start_date']) && !empty($recurring['end_date'])){
-
-                $start_date = strtotime($recurring['start_date']);
-                $end_date   = strtotime($recurring['end_date']);
-                $days       = isset($recurring['days']) ? $recurring['days'] : [];
-
-                $current = $start_date;
-
-                while($current <= $end_date){
-
-                    $day_number = date('w',$current);
-
-                    if(in_array($day_number,$days)){
-
-                        $date = date('Y-m-d',$current);
-
-                        $start_time = $recurring['start_time'];
-                        $end_time   = $recurring['end_time'];
-
-                        $start_display = date("g:i A", strtotime($start_time));
-                        $end_display   = date("g:i A", strtotime($end_time));
-
-                        $events[] = [
-                            'title' => $product_title,
-                            'start' => $date . 'T' . $start_time,
-                            'end'   => $date . 'T' . $end_time,
-                            'url'   => $product_link,
-                            'extendedProps' => [
-                                'time' => "$start_display - $end_display",
-                                'location' => $location ? $location : ''
-                            ]
-                        ];
-                    }
-
-                    $current = strtotime("+1 day",$current);
-                }
-            }
-        }
-
-        wp_send_json($events);
-    }
-
-    // =========================
-    // TODAY EVENTS SHORTCODE
-    // =========================
-    public function todays_events_shortcode(){
-
-        $today = date('Y-m-d');
-
-        $sessions = get_posts([
-            'post_type' => 'training_session',
-            'posts_per_page' => -1
-        ]);
-
-        ob_start();
-
-        echo '<div class="today-events-wrapper">';
-
-        $found = false;
-
-        foreach($sessions as $session){
-
-            $product  = get_post_meta($session->ID, '_training_product', true);
-            $location = get_post_meta($session->ID, '_training_location', true);
-
-            if(!$product) continue;
-
-            $product_title = get_the_title($product);
-            $product_link  = get_permalink($product);
-
-            // MANUAL
-            $schedule = get_post_meta($session->ID, '_training_schedule', true);
-
-            if(!empty($schedule)){
-                foreach($schedule as $item){
-
-                    if($item['date'] === $today){
-
-                        $found = true;
-
-                        $start = date("g:i A", strtotime($item['time']));
-                        $end   = !empty($item['end_time']) ? date("g:i A", strtotime($item['end_time'])) : '';
-
-                        echo '<div class="today-event-card">';
-                        echo '<h4>'.$product_title.'</h4>';
-                        echo '<p><strong>Time:</strong> '.($end ? "$start - $end" : $start).'</p>';
-                        if($location){
-                            echo '<p><strong>Location:</strong> '.$location.'</p>';
-                        }
-                        echo '<a href="'.$product_link.'" class="event-btn">View / Book</a>';
-                        echo '</div>';
-                    }
-                }
-            }
-
-            // RECURRING
-            $recurring = get_post_meta($session->ID,'_training_recurring',true);
-
-            if(!empty($recurring)){
-
-                $start_date = strtotime($recurring['start_date']);
-                $end_date   = strtotime($recurring['end_date']);
-                $days       = $recurring['days'];
-
-                $today_ts = strtotime($today);
-
-                if($today_ts >= $start_date && $today_ts <= $end_date){
-
-                    $day_number = date('w', $today_ts);
-
-                    if(in_array($day_number,$days)){
-
-                        $found = true;
-
-                        $start = date("g:i A", strtotime($recurring['start_time']));
-                        $end   = date("g:i A", strtotime($recurring['end_time']));
-
-                        echo '<div class="today-event-card">';
-                        echo '<h4>'.$product_title.'</h4>';
-                        echo '<p><strong>Time:</strong> '.$start.' - '.$end.'</p>';
-                        if($location){
-                            echo '<p><strong>Location:</strong> '.$location.'</p>';
-                        }
-                        echo '<a href="'.$product_link.'" class="event-btn">View / Book</a>';
-                        echo '</div>';
-                    }
-                }
-            }
-        }
-
-        if(!$found){
-            echo '<p>No training sessions today.</p>';
-        }
-
-        echo '</div>';
-
-        return ob_get_clean();
-    }
+	/**
+	 * Calendars on the current page.
+	 *
+	 * @var int
+	 */
+	private $count = 0;
+
+	/**
+	 * Hooks.
+	 */
+	public function __construct() {
+		add_shortcode( 'training_calendar', array( $this, 'calendar_shortcode' ) );
+		add_shortcode( 'todays_training_events', array( $this, 'todays_events_shortcode' ) );
+		add_action( 'init', array( $this, 'register_assets' ) );
+		add_action( 'wp_ajax_get_training_sessions', array( $this, 'get_sessions' ) );
+		add_action( 'wp_ajax_nopriv_get_training_sessions', array( $this, 'get_sessions' ) );
+	}
+
+	/**
+	 * Registered everywhere, loaded only on pages that use a shortcode.
+	 *
+	 * On init, because block themes run shortcodes before wp_enqueue_scripts.
+	 */
+	public function register_assets() {
+		wp_register_script( 'tc-fullcalendar', TC_PLUGIN_URL . 'assets/vendor/fullcalendar/index.global.min.js', array(), '6.1.22', true );
+		wp_register_script( 'training-calendar-js', TC_PLUGIN_URL . 'assets/js/calendar.js', array( 'tc-fullcalendar' ), TC_VERSION, true );
+		wp_register_style( 'training-calendar-css', TC_PLUGIN_URL . 'assets/css/calendar.css', array(), TC_VERSION );
+	}
+
+	/**
+	 * [training_calendar]
+	 *
+	 * @return string
+	 */
+	public function calendar_shortcode() {
+		wp_enqueue_style( 'training-calendar-css' );
+		wp_enqueue_script( 'training-calendar-js' );
+
+		if ( ! $this->count ) {
+			wp_localize_script(
+				'training-calendar-js',
+				'tcCalendar',
+				array(
+					'url'         => admin_url( 'admin-ajax.php?action=get_training_sessions' ),
+					'links'       => TC_Settings::get( 'calendar_links' ),
+					'allDayCards' => TC_Settings::get( 'allday_cards' ),
+					'text'        => array(
+						'today' => __( 'Today', 'training-calendar' ),
+						'month' => __( 'Month', 'training-calendar' ),
+						'week'  => __( 'Week', 'training-calendar' ),
+						'day'   => __( 'Day', 'training-calendar' ),
+						'error' => __( 'The sessions could not be loaded. Please refresh the page.', 'training-calendar' ),
+					),
+				)
+			);
+		}
+
+		++$this->count;
+		$id = 1 === $this->count ? 'training-calendar' : 'training-calendar-' . $this->count;
+		return '<div id="' . esc_attr( $id ) . '" class="tc-calendar"></div>';
+	}
+
+	/**
+	 * Event feed. Public, read-only information, so it needs no nonce and works on cached pages.
+	 */
+	public function get_sessions() {
+		// phpcs:disable WordPress.Security.NonceVerification
+		$from = TC_Schedule::clean_date( isset( $_REQUEST['start'] ) ? substr( sanitize_text_field( wp_unslash( $_REQUEST['start'] ) ), 0, 10 ) : '' );
+		$to   = TC_Schedule::clean_date( isset( $_REQUEST['end'] ) ? substr( sanitize_text_field( wp_unslash( $_REQUEST['end'] ) ), 0, 10 ) : '' );
+		// phpcs:enable
+
+		$from = $from ? $from : current_time( 'Y-m-01' );
+		$max  = ( new DateTimeImmutable( $from ) )->modify( '+100 days' )->format( 'Y-m-d' );
+		$to   = $to ? min( $to, $max ) : $max;
+
+		$links  = TC_Settings::get( 'calendar_links' );
+		$events = array();
+
+		foreach ( TC_Schedule::events( $from, $to ) as $item ) {
+			$event = array(
+				'title'         => $item['title'],
+				'start'         => $item['start'] ? $item['date'] . 'T' . $item['start'] : $item['date'],
+				'allDay'        => ! $item['start'],
+				'extendedProps' => array(
+					'time'     => $item['time'],
+					'location' => $item['location'],
+				),
+			);
+
+			if ( $item['end'] ) {
+				// An end before the start means the session runs past midnight.
+				$end_date     = $item['end'] > $item['start'] ? $item['date'] : ( new DateTimeImmutable( $item['date'] ) )->modify( '+1 day' )->format( 'Y-m-d' );
+				$event['end'] = $end_date . 'T' . $item['end'];
+			}
+			if ( $links && $item['link'] ) {
+				$event['url'] = $item['link'];
+			}
+			$events[] = $event;
+		}
+
+		wp_send_json( $events );
+	}
+
+	/**
+	 * [todays_training_events]
+	 *
+	 * @return string
+	 */
+	public function todays_events_shortcode() {
+		wp_enqueue_style( 'training-calendar-css' );
+
+		$today  = current_time( 'Y-m-d' ); // The site's time zone, not the server's.
+		$events = TC_Schedule::events( $today, $today );
+		$links  = TC_Settings::get( 'card_links' );
+
+		ob_start();
+		echo '<div class="today-events-wrapper">';
+
+		foreach ( $events as $event ) {
+			echo '<div class="today-event-card"><h4>' . esc_html( $event['title'] ) . '</h4>';
+			if ( $event['time'] ) {
+				echo '<p><strong>' . esc_html__( 'Time:', 'training-calendar' ) . '</strong> ' . esc_html( $event['time'] ) . '</p>';
+			}
+			if ( $event['location'] ) {
+				echo '<p><strong>' . esc_html__( 'Location:', 'training-calendar' ) . '</strong> ' . esc_html( $event['location'] ) . '</p>';
+			}
+			if ( $links && $event['link'] ) {
+				echo '<a href="' . esc_url( $event['link'] ) . '" class="event-btn">' . esc_html__( 'View / Book', 'training-calendar' ) . '</a>';
+			}
+			echo '</div>';
+		}
+
+		if ( ! $events ) {
+			echo '<p>' . esc_html__( 'No training sessions today.', 'training-calendar' ) . '</p>';
+		}
+
+		echo '</div>';
+		return ob_get_clean();
+	}
 }

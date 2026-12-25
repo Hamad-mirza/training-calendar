@@ -1,119 +1,89 @@
-jQuery(document).ready(function($){
+( function () {
+	var config = window.tcCalendar;
 
-var calendarEl = document.getElementById('training-calendar');
+	function line( className, text ) {
+		var el = document.createElement( 'div' );
+		el.className = className;
+		el.textContent = text; // Never as HTML.
+		return el;
+	}
 
-var calendar = new FullCalendar.Calendar(calendarEl, {
+	function eventContent( arg ) {
+		var props = arg.event.extendedProps;
+		var card = document.createElement( 'div' );
+		card.className = 'training-event';
+		if ( props.time ) {
+			card.appendChild( line( 'event-time', props.time ) );
+		}
+		card.appendChild( line( 'event-title', arg.event.title ) );
+		if ( props.location ) {
+			card.appendChild( line( 'event-location', '📍 ' + props.location ) );
+		}
+		return { domNodes: [ card ] };
+	}
 
-initialView: 'dayGridMonth',
+	function start( el ) {
+		var message = line( 'tc-error', config.text.error );
+		message.hidden = true;
+		el.before( message );
 
-/* HEADER CONTROLS */
-headerToolbar: {
-left: 'prev,next today',
-center: 'title',
-right: 'dayGridMonth,timeGridWeek,timeGridDay'
-},
+		var calendar = new FullCalendar.Calendar( el, {
+			initialView: 'dayGridMonth',
+			headerToolbar: {
+				left: 'prev,next today',
+				center: 'title',
+				right: 'dayGridMonth,timeGridWeek,timeGridDay'
+			},
+			buttonText: {
+				today: config.text.today,
+				month: config.text.month,
+				week: config.text.week,
+				day: config.text.day
+			},
+			height: 'auto',
+			lazyFetching: false,
+			events: function ( info, success, failure ) {
+				var url = config.url + '&start=' + info.startStr.slice( 0, 10 ) + '&end=' + info.endStr.slice( 0, 10 );
+				// Go by the range: while switching, calendar.view is still the previous view.
+				var isTimeGrid = info.end - info.start < 8 * 24 * 60 * 60 * 1000;
 
-buttonText:{
-today:'Today',
-month:'Month',
-week:'Week',
-day:'Day'
-},
+				fetch( url, { credentials: 'same-origin' } )
+					.then( function ( response ) {
+						if ( ! response.ok ) {
+							throw new Error( response.status );
+						}
+						return response.json();
+					} )
+					.then( function ( events ) {
+						message.hidden = true;
+						if ( ! config.allDayCards || ! isTimeGrid ) {
+							return success( events );
+						}
+						// Week and day views: repeat timed sessions as a readable card in the top row.
+						success( events.concat( events.filter( function ( event ) {
+							return ! event.allDay;
+						} ).map( function ( event ) {
+							return Object.assign( {}, event, { start: event.start.slice( 0, 10 ), end: null, allDay: true } );
+						} ) ) );
+					} )
+					.catch( function ( error ) {
+						message.hidden = false;
+						failure( error );
+					} );
+			},
+			eventContent: eventContent
+		} );
 
-height:"auto",
+		calendar.render();
+	}
 
-/* FETCH EVENTS */
-events: function(fetchInfo, successCallback){
+	function init() {
+		document.querySelectorAll( '.tc-calendar' ).forEach( start );
+	}
 
-    $.ajax({
-        url: training_ajax.ajaxurl,
-        type:"POST",
-        data:{
-            action:"get_training_sessions"
-        },
-        success:function(data){
-
-            var enhancedEvents = [];
-
-            var currentView = calendar.view.type;
-
-            data.forEach(function(event){
-
-                // ORIGINAL event (timed)
-                enhancedEvents.push(event);
-
-                // ADD duplicate ONLY for Week/Day views
-                if(currentView === 'timeGridWeek' || currentView === 'timeGridDay'){
-
-                    enhancedEvents.push({
-                        title: event.title,
-                        start: event.start.split("T")[0], // only date
-                        allDay: true,
-                        display: 'block',
-                        extendedProps: event.extendedProps
-                    });
-
-                }
-
-            });
-
-            successCallback(enhancedEvents);
-
-        }
-    });
-
-},
-
-/* REFRESH EVENTS WHEN VIEW CHANGES */
-datesSet: function(){
-    calendar.refetchEvents();
-},
-
-/* CUSTOM EVENT DESIGN */
-eventContent:function(arg){
-
-    var title = arg.event.title || '';
-    var time  = arg.event.extendedProps.time || '';
-    var location = arg.event.extendedProps.location || '';
-
-    var html = `
-    <div class="training-event">
-
-        <div class="event-time">
-            ${time}
-        </div>
-
-        <div class="event-title">
-            ${title}
-        </div>
-
-        ${location ? `<div class="event-location">📍 ${location}</div>` : ''}
-
-    </div>
-    `;
-
-    return { html: html };
-
-},
-
-/* CLICK EVENT */
-eventClick:function(info){
-
-    info.jsEvent.preventDefault();
-
-    // ignore all-day duplicate clicks
-    if(info.event.allDay){
-        return;
-    }
-
-    if(info.event.url){
-        window.location.href = info.event.url;
-    }
-
-}
-
-});
-
-calendar.render();
-
-});
+	if ( document.readyState === 'loading' ) {
+		document.addEventListener( 'DOMContentLoaded', init );
+	} else {
+		init();
+	}
+} )();

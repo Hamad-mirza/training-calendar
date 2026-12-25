@@ -1,23 +1,35 @@
-#training-calendar{
+.tc-calendar{
 max-width:900px;
 margin:40px auto;
 }
 
-/* Clickable event */
-.fc-event{
-cursor:pointer;
+/* Event */
+:where(.tc-calendar) .fc-event{
 border:none !important;
 background:none !important;
 }
 
 /* Bigger day boxes */
-.fc-daygrid-day-frame{
+:where(.tc-calendar) .fc-daygrid-day-frame{
 min-height:160px !important;
 padding:4px;
 }
 
+/* Only sessions that open a product look clickable */
+:where(.tc-calendar) a.fc-event[href]{
+cursor:pointer;
+}
+
+.tc-error{
+max-width:900px;
+margin:20px auto 0;
+padding:10px 12px;
+background:#fdecea;
+border-left:4px solid #c62828;
+}
+
 /* Event container */
-.training-event{
+:where(.tc-calendar) .training-event{
 background: linear-gradient(to bottom, #c49840, #faec93, #e7bf68);
 color:black;
 padding:10px;
@@ -30,12 +42,12 @@ transition:0.2s ease;
 }
 
 /* Hover effect */
-.training-event:hover{
+:where(.tc-calendar) .training-event:hover{
 transform:scale(1.03);
 }
 
 /* Time */
-.event-time{
+:where(.tc-calendar) .event-time{
 font-weight:bold;
 font-size:13px;
 margin-bottom:5px;
@@ -43,7 +55,7 @@ display:block;
 }
 
 /* Title (NO ticker, wrapped text) */
-.event-title{
+:where(.tc-calendar) .event-title{
 white-space:normal;
 word-break:break-word;
 line-height:1.3;
@@ -52,7 +64,7 @@ margin-bottom:4px;
 }
 
 /* Location */
-.event-location{
+:where(.tc-calendar) .event-location{
 font-size:11px;
 margin-top:4px;
 opacity:0.9;
@@ -62,7 +74,7 @@ word-break:break-word;
 
 /* Optional: limit very long titles (uncomment if needed) */
 /*
-.event-title{
+:where(.tc-calendar) .event-title{
 display:-webkit-box;
 -webkit-line-clamp:2;
 -webkit-box-orient:vertical;
@@ -71,14 +83,14 @@ overflow:hidden;
 */
 
 /* Remove old ticker completely */
-.event-title span{
+:where(.tc-calendar) .event-title span{
 display:inline;
 padding:0;
 animation:none;
 }
 
 /* Smooth hover for fullcalendar wrapper */
-.fc-event:hover{
+:where(.tc-calendar) .fc-event:hover{
 transform:scale(1.02);
 transition:0.2s;
 }
@@ -86,24 +98,24 @@ transition:0.2s;
 /* Mobile responsive */
 @media(max-width:768px){
 
-#training-calendar{
+.tc-calendar{
 margin:20px auto;
 }
 
-.fc-daygrid-day-frame{
+:where(.tc-calendar) .fc-daygrid-day-frame{
 min-height:120px !important;
 }
 
-.training-event{
+:where(.tc-calendar) .training-event{
 font-size:11px;
 padding:8px;
 }
 
-.event-time{
+:where(.tc-calendar) .event-time{
 font-size:12px;
 }
 
-.event-location{
+:where(.tc-calendar) .event-location{
 font-size:10px;
 }
 
